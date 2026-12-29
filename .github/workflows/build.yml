@@ -1,0 +1,73 @@
+name: build-shipmode-kernel
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_version:
+        description: "kernel KBUILD_BUILD_VERSION (shows after the # in uname)"
+        required: false
+        default: "11-postmarketOS"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download upstream kernel source (LineageOS a5b3099)
+        run: |
+          set -eux
+          curl -fL --retry 3 -o kernel.tar.gz \
+            "https://github.com/LineageOS/android_kernel_xiaomi_sm8250/archive/a5b3099017ae581aae8bf597b2f9c8c765026af1.tar.gz"
+          tar -xzf kernel.tar.gz
+          mv android_kernel_xiaomi_sm8250-a5b3099017ae581aae8bf597b2f9c8c765026af1 ksrc
+          rm -f kernel.tar.gz
+
+      - name: Apply lmi patches, ship-mode toggle patch and config
+        run: |
+          set -eux
+          cd ksrc
+          for p in ../patches/*.patch; do
+            echo "== applying $p"
+            patch -p1 --no-backup-if-mismatch < "$p"
+          done
+          cp ../config-xiaomi-lmi.aarch64 .config
+          grep -n "CONFIG_LOCALVERSION" .config | head -3
+
+      - name: Build kernel + DTBs with Alpine clang/LLVM
+        env:
+          BUILD_VERSION: ${{ github.event.inputs.build_version || '11-postmarketOS' }}
+        run: |
+          set -eux
+          docker run --rm \
+            -v "$PWD/ksrc:/ksrc" -w /ksrc \
+            -e KBUILD_BUILD_VERSION="$BUILD_VERSION" \
+            alpine:edge sh -euxc '
+              apk add --no-cache bash bc bison clang dtc findutils flex gcc lld llvm make musl-dev openssl-dev perl python3
+              export LLVM=1 LLVM_IAS=1 REPLACE_GCCH=0
+              clang --version | head -1
+              make ARCH=arm64 olddefconfig
+              make ARCH=arm64 -j"$(nproc)"
+              make ARCH=arm64 -j"$(nproc)" dtbs
+            '
+
+      - name: Collect artifacts
+        run: |
+          set -eux
+          mkdir -p out
+          cp ksrc/arch/arm64/boot/Image out/Image
+          cp ksrc/.config out/config.used
+          cp ksrc/arch/arm64/boot/dts/vendor/qcom/kona-v2.1.dtb out/
+          cp ksrc/arch/arm64/boot/dts/vendor/qcom/lmi-sm8250-overlay.dtbo out/
+          docker run --rm -v "$PWD/out:/out" alpine:edge sh -c '
+            apk add --no-cache dtc >/dev/null
+            fdtoverlay -i /out/kona-v2.1.dtb -o /out/kona-v2.1-lmi.dtb /out/lmi-sm8250-overlay.dtbo
+          '
+          (cd out && sha256sum Image kona-v2.1-lmi.dtb kona-v2.1.dtb lmi-sm8250-overlay.dtbo config.used | tee SHA256SUMS)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lmi-shipmode-kernel
+          path: out/
+          if-no-files-found: error

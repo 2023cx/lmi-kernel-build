@@ -1,0 +1,45 @@
+--- a/drivers/power/supply/qcom/qpnp-smb5.c
++++ b/drivers/power/supply/qcom/qpnp-smb5.c
+@@ -3142,10 +3142,16 @@
+ 		val->intval = get_client_vote(chg->pl_disable_votable,
+ 					      USER_VOTER);
+ 		break;
+-	case POWER_SUPPLY_PROP_SET_SHIP_MODE:
+-		/* Not in ship mode as long as device is active */
+-		val->intval = 0;
++	case POWER_SUPPLY_PROP_SET_SHIP_MODE: {
++		/* Report the real SHIP_MODE_EN bit so userspace can toggle it */
++		u8 ship_mode = 0;
++
++		rc = smblib_read(chg, SHIP_MODE_REG, &ship_mode);
++		if (rc < 0)
++			break;
++		val->intval = !!(ship_mode & SHIP_MODE_EN_BIT);
+ 		break;
++	}
+ 	case POWER_SUPPLY_PROP_DIE_HEALTH:
+ 		rc = smblib_get_die_health(chg, val);
+ 		break;
+@@ -3296,10 +3302,10 @@
+ 		}
+ 		break;
+ 	case POWER_SUPPLY_PROP_SET_SHIP_MODE:
+-		/* Not in ship mode as long as the device is active */
+-		if (!val->intval)
+-			break;
+-		if (chg->pl.psy)
++		/* Allow toggling the battery FET at runtime:
++		 * 1 = ship mode (battery disconnected, VBUS only), 0 = battery connected.
++		 */
++		if (val->intval && chg->pl.psy)
+ 			power_supply_set_property(chg->pl.psy,
+ 				POWER_SUPPLY_PROP_SET_SHIP_MODE, val);
+ 		rc = smblib_set_prop_ship_mode(chg, val);
+@@ -3382,6 +3388,7 @@
+ 	case POWER_SUPPLY_PROP_WARM_FAKE_CHARGING:
+ 	case POWER_SUPPLY_PROP_RECHARGE_VBAT:
+ 	case POWER_SUPPLY_PROP_NIGHT_CHARGING:
++	case POWER_SUPPLY_PROP_SET_SHIP_MODE:
+ 		return 1;
+ 	default:
+ 		break;
