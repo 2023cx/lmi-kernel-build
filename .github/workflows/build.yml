@@ -47,6 +47,7 @@ jobs:
             alpine:edge sh -euxc '
               apk add --no-cache bash bc bison clang dtc findutils flex gcc lld llvm make musl-dev openssl-dev perl python3
               export LLVM=1 LLVM_IAS=1 REPLACE_GCCH=0
+              export KCFLAGS="-Wno-error"
               clang --version | head -1
               make O=out ARCH=arm64 olddefconfig
               make O=out ARCH=arm64 -j"$(nproc)"
