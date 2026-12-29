@@ -32,8 +32,9 @@ jobs:
             echo "== applying $p"
             patch -p1 --no-backup-if-mismatch < "$p"
           done
-          cp ../config-xiaomi-lmi.aarch64 .config
-          grep -n "CONFIG_LOCALVERSION" .config | head -3
+          mkdir -p out
+          cp ../config-xiaomi-lmi.aarch64 out/.config
+          grep -n "CONFIG_LOCALVERSION" out/.config | head -3
 
       - name: Build kernel + DTBs with Alpine clang/LLVM
         env:
@@ -47,8 +48,6 @@ jobs:
               apk add --no-cache bash bc bison clang dtc findutils flex gcc lld llvm make musl-dev openssl-dev perl python3
               export LLVM=1 LLVM_IAS=1 REPLACE_GCCH=0
               clang --version | head -1
-              mkdir -p out
-              cp .config out/.config
               make O=out ARCH=arm64 olddefconfig
               make O=out ARCH=arm64 -j"$(nproc)"
               make O=out ARCH=arm64 -j"$(nproc)" dtbs
