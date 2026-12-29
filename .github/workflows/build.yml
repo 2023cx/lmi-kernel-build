@@ -47,19 +47,21 @@ jobs:
               apk add --no-cache bash bc bison clang dtc findutils flex gcc lld llvm make musl-dev openssl-dev perl python3
               export LLVM=1 LLVM_IAS=1 REPLACE_GCCH=0
               clang --version | head -1
-              make ARCH=arm64 olddefconfig
-              make ARCH=arm64 -j"$(nproc)"
-              make ARCH=arm64 -j"$(nproc)" dtbs
+              mkdir -p out
+              cp .config out/.config
+              make O=out ARCH=arm64 olddefconfig
+              make O=out ARCH=arm64 -j"$(nproc)"
+              make O=out ARCH=arm64 -j"$(nproc)" dtbs
             '
 
       - name: Collect artifacts
         run: |
           set -eux
           mkdir -p out
-          cp ksrc/arch/arm64/boot/Image out/Image
-          cp ksrc/.config out/config.used
-          cp ksrc/arch/arm64/boot/dts/vendor/qcom/kona-v2.1.dtb out/
-          cp ksrc/arch/arm64/boot/dts/vendor/qcom/lmi-sm8250-overlay.dtbo out/
+          cp ksrc/out/arch/arm64/boot/Image out/Image
+          cp ksrc/out/.config out/config.used
+          cp ksrc/out/arch/arm64/boot/dts/vendor/qcom/kona-v2.1.dtb out/
+          cp ksrc/out/arch/arm64/boot/dts/vendor/qcom/lmi-sm8250-overlay.dtbo out/
           docker run --rm -v "$PWD/out:/out" alpine:edge sh -c '
             apk add --no-cache dtc >/dev/null
             fdtoverlay -i /out/kona-v2.1.dtb -o /out/kona-v2.1-lmi.dtb /out/lmi-sm8250-overlay.dtbo
